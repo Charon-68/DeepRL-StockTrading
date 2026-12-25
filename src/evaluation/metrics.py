@@ -1,43 +1,39 @@
 import numpy as np
 
+TRADING_DAYS = 252
 
-def compute_metrics(portfolio_values):
-    portfolio_values = np.asarray(portfolio_values)
 
-    daily_returns = np.diff(portfolio_values) / portfolio_values[:-1]
+def compute_metrics(portfolio_values) -> dict[str, float]:
+    """
+    Performance summary for a series of daily portfolio values.
 
-    total_return = portfolio_values[-1] / portfolio_values[0] - 1
+    Ratios assume a risk-free rate of 0. Max drawdown is reported as a positive number.
+    Any ratio with a zero denominator is reported as 0.
+    """
+    values = np.asarray(portfolio_values, dtype=float)
+    returns = np.diff(values) / values[:-1]
+    years = len(returns) / TRADING_DAYS
 
-    years = len(portfolio_values) / 252
+    total_return = values[-1] / values[0] - 1
+    cagr = (values[-1] / values[0]) ** (1 / years) - 1
 
-    cagr = (
-        portfolio_values[-1] /
-        portfolio_values[0]
-    ) ** (1 / years) - 1
+    running_max = np.maximum.accumulate(values)
+    max_drawdown = float(np.max(1 - values / running_max))
 
-    if len(daily_returns) == 0 or np.std(daily_returns) == 0:
-        sharpe = 0.0
-    else:
-        sharpe = (
-            np.mean(daily_returns)
-            / np.std(daily_returns)
-        ) * np.sqrt(252)
+    mean, std = returns.mean(), returns.std()
+    downside = np.sqrt(np.mean(np.minimum(returns, 0.0) ** 2))
 
-    running_max = np.maximum.accumulate(portfolio_values)
+    def ratio(numerator, denominator):
+        return numerator / denominator if denominator > 0 else 0.0
 
-    drawdown = (
-        portfolio_values
-        - running_max
-    ) / running_max
-
-    max_drawdown = drawdown.min()
-
-    win_rate = np.mean(daily_returns > 0)
-
-    return {
+    metrics = {
         "Total Return": total_return,
         "CAGR": cagr,
-        "Sharpe": sharpe,
-        "Max Drawdown": abs(max_drawdown),
-        "Win Rate": win_rate,
+        "Volatility": std * np.sqrt(TRADING_DAYS),
+        "Sharpe": ratio(mean, std) * np.sqrt(TRADING_DAYS),
+        "Sortino": ratio(mean, downside) * np.sqrt(TRADING_DAYS),
+        "Max Drawdown": max_drawdown,
+        "Calmar": ratio(cagr, max_drawdown),
+        "Win Rate": np.mean(returns > 0),
     }
+    return {name: float(value) for name, value in metrics.items()}
