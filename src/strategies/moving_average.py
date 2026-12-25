@@ -1,58 +1,22 @@
 import numpy as np
 import pandas as pd
 
+from src.evaluation.backtest import run_episode
 
-def run_ma_strategy(env, df, window=20):
+
+def run_ma_strategy(env, df: pd.DataFrame, window: int = 20) -> np.ndarray:
     """
-    Simple Moving Average strategy.
+    Moving-average trend following.
 
-    Buy:
-        Close > MA
+    Each day, buy a stock if it closes above its `window`-day average and sell it if it
+    closes below. `df` may start before the environment's first day; that history only
+    warms up the averages. Stocks without a full window are left alone.
 
-    Sell:
-        Close < MA
+    Returns the portfolio value per trading day.
     """
+    close = df.pivot(index="date", columns="tic", values="close")
+    signals = np.sign(close - close.rolling(window).mean()).fillna(0.0)
+    inner = env.unwrapped
+    signals = signals[list(inner.df.loc[0, "tic"])]  # same stock order as the env
 
-    obs, info = env.reset()
-
-    stock_dim = env.unwrapped.stock_dim
-
-    portfolio = [env.unwrapped.asset_memory[-1]]
-
-    done = False
-
-    dates = sorted(df["date"].unique())
-
-    for i in range(len(dates) - 1):
-
-        if done:
-            break
-
-        current = df[df["date"] == dates[i]]
-
-        action = np.zeros(stock_dim, dtype=np.float32)
-
-        for j, (_, row) in enumerate(current.iterrows()):
-
-            history = df[df["tic"] == row["tic"]]
-
-            history = history[history["date"] <= row["date"]]
-
-            if len(history) < window:
-                continue
-
-            ma = history["close"].tail(window).mean()
-
-            if row["close"] > ma:
-                action[j] = 1.0
-
-            elif row["close"] < ma:
-                action[j] = -1.0
-
-        obs, reward, terminated, truncated, info = env.step(action)
-
-        portfolio.append(env.unwrapped.asset_memory[-1])
-
-        done = terminated or truncated
-
-    return np.array(portfolio)
+    return run_episode(env, lambda _obs: signals.loc[inner.date_memory[-1]].to_numpy())

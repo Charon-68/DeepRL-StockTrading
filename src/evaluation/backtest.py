@@ -1,25 +1,24 @@
-from stable_baselines3 import DQN, DDPG
+from collections.abc import Callable
+
+import gymnasium as gym
 import numpy as np
 
 
-def run_backtest(model, env):
+def run_episode(env: gym.Env, choose_action: Callable) -> np.ndarray:
+    """
+    Play one full episode and return the portfolio value for each trading day.
 
-    obs, info = env.reset()
-
-    portfolio = [env.unwrapped.asset_memory[-1]]
-
+    `choose_action(obs)` picks the action. Agents and baselines all go through this
+    function, so they face the same prices, costs and trade limits.
+    """
+    obs, _ = env.reset()
     done = False
-
     while not done:
-
-        action, _ = model.predict(obs, deterministic=True)
-
-        obs, reward, terminated, truncated, info = env.step(action)
-
-        portfolio.append(
-            env.unwrapped.asset_memory[-1]
-        )
-
+        obs, _, terminated, truncated, _ = env.step(choose_action(obs))
         done = terminated or truncated
+    return np.asarray(env.unwrapped.asset_memory, dtype=float)
 
-    return np.array(portfolio)
+
+def run_backtest(model, env: gym.Env) -> np.ndarray:
+    """Portfolio value per trading day for a trained Stable-Baselines3 model."""
+    return run_episode(env, lambda obs: model.predict(obs, deterministic=True)[0])

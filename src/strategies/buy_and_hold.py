@@ -1,40 +1,31 @@
 import numpy as np
 
+from src.evaluation.backtest import run_episode
 
-def run_buy_and_hold(env):
+
+def run_buy_and_hold(env) -> np.ndarray:
     """
-    Buy all stocks equally on the first day and hold.
+    Split the starting cash equally between all stocks, buy, and never sell.
 
-    Returns
-    -------
-    np.ndarray
-        Portfolio value over time.
+    The environment caps each trade at `hmax` shares, so cheaper stocks take several
+    days to reach their target.
+
+    Returns the portfolio value per trading day.
     """
+    inner = env.unwrapped
+    n = inner.stock_dim
+    targets = None
 
-    obs, info = env.reset()
+    def buy_towards_target(_obs):
+        nonlocal targets
+        prices = np.asarray(inner.state[1 : 1 + n], dtype=float)
+        held = np.asarray(inner.state[1 + n : 1 + 2 * n], dtype=float)
+        if targets is None:
+            budget = inner.initial_amount / n
+            targets = np.floor(budget / (prices * (1 + np.asarray(inner.buy_cost_pct))))
+        # The env truncates action * hmax to whole shares; +0.5 protects against float rounding.
+        missing = np.clip(targets - held, 0, inner.hmax)
+        action = np.where(missing > 0, (missing + 0.5) / inner.hmax, 0.0)
+        return np.minimum(action, 1.0)
 
-    stock_dim = env.unwrapped.stock_dim
-
-    portfolio = [env.unwrapped.asset_memory[-1]]
-
-    # Buy all stocks on first step
-    first_action = np.ones(stock_dim, dtype=np.float32)
-
-    obs, reward, terminated, truncated, info = env.step(first_action)
-
-    portfolio.append(env.unwrapped.asset_memory[-1])
-
-    done = terminated or truncated
-
-    # Hold afterwards
-    hold_action = np.zeros(stock_dim, dtype=np.float32)
-
-    while not done:
-
-        obs, reward, terminated, truncated, info = env.step(hold_action)
-
-        portfolio.append(env.unwrapped.asset_memory[-1])
-
-        done = terminated or truncated
-
-    return np.array(portfolio)
+    return run_episode(env, buy_towards_target)
