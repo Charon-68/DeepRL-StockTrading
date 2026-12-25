@@ -16,21 +16,21 @@ Every agent starts with ₹1,000,000, trains on 2014–2021 and is played once o
   <img src="docs/assets/returns-by-seed-light.svg" alt="Total return of every run over 2022 to 2025. Untrained DQN: 20 runs from -7% to +119%, average +55%. Trained DQN: 5 runs from +13% to +79%, average +47%. Untrained DDPG: 20 runs from +1% to +126%, average +40%. Trained DDPG: 5 runs from +18% to +106%, average +61%. Buy and hold: +59%. Moving average: -17%.">
 </picture>
 
-| Average of all runs | Runs | Total return | Sharpe ratio | Largest drop | Runs that beat buy-and-hold |
+| | Runs | Return | Sharpe ratio | Largest drop | Beat holding |
 |---|---:|---:|---:|---:|---:|
 | **DDPG, trained** | 5 | **+61.4%** | 0.74 | 23.2% | 3 of 5 |
 | DDPG, untrained | 20 | +39.9% | 0.58 | 19.9% | 3 of 20 |
 | **DQN, trained** | 5 | **+46.6%** | 0.68 | 21.5% | 1 of 5 |
 | DQN, untrained | 20 | +55.4% | 0.62 | 22.8% | 9 of 20 |
-| Buy and hold, equal amounts | 1 | +58.7% | **0.94** | **16.1%** | |
-| 20-day moving average | 1 | -17.2% | -0.16 | 32.9% | |
+| Buy and hold | 1 | +58.7% | **0.94** | **16.1%** | |
+| Moving average | 1 | -17.2% | -0.16 | 32.9% | |
 
 - **Training made no clear difference.** DDPG went from +40% to +61%, but if training did nothing, a gap this large would still appear about one time in four (permutation test, p = 0.25). DQN ended slightly below its untrained networks (p = 0.68). Five seeds are too few to detect a small effect.
 - **Buy-and-hold was the smoother ride.** Its Sharpe ratio, the return per unit of risk, is higher than the average of either agent. Only 3 of the 10 trained agents did better.
 - **Untrained is a harder opponent than it sounds.** 17 of the 20 untrained DQN networks spent their cash about once and then held on. In a rising market, that is buy-and-hold with random stocks.
 - **DDPG trades too much.** It traded on 56% of days and paid 10.6% of its starting money in costs, on average.
 
-The Sharpe ratio assumes 252 trading days a year and no interest on cash.
+The table shows the average over all runs. The Sharpe ratio assumes 252 trading days a year and no interest on cash. Buy-and-hold puts the same amount into each stock. The moving average strategy buys stocks above their 20-day average and sells those below it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/equity-dark.svg">
@@ -98,11 +98,11 @@ The reward is the day's profit in rupees, minus small penalties for risk and for
 R_t = \Delta V_t - 0.01 \cdot \sigma_t V_{t-1} - 0.01 \cdot c_t
 ```
 
-Here $V$ is the portfolio value, $\sigma$ the standard deviation of the last 20 daily returns, and $c$ the day's transaction costs.
+Here $V$ is the portfolio value, $\sigma$ the standard deviation of the last 20 daily returns, and $c$ the day's transaction costs. The result is multiplied by 0.0001, a comfortable size for the networks.
 
 ## Design decisions
 
-- **Ratios instead of raw values.** FinRL's state mixes ₹1,000,000 of cash with indicators such as RSI, which runs from 0 to 100. Fed that directly, DDPG chose the same extreme action every day. Now cash and holdings are shares of the portfolio, and indicators are relative to the price. Nothing is fitted to the data, so the test period cannot leak into training.
+- **Ratios instead of raw values.** FinRL's state mixes ₹1,000,000 of cash with indicators such as RSI, which runs from 0 to 100. Fed that directly, over 99% of DDPG's outputs were stuck at their limit after 3,000 steps. Now cash and holdings are shares of the portfolio, and indicators are relative to the price. Nothing is fitted to the data, so the test period cannot leak into training.
 - **Untrained networks as a control.** In a rising market, most things that buy stocks make money. A trained agent has to beat a random one before its return means anything.
 - **Several seeds, all shown.** Results of deep reinforcement learning vary a lot between seeds ([Agarwal et al., 2021](https://arxiv.org/abs/2108.13264)). Picking the best run would tell a very different story.
 - **Buy-and-hold pays costs too.** It runs in the same environment, with the same fees and the same limit of 100 shares a day.
