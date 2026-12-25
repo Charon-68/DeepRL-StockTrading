@@ -17,3 +17,11 @@ __pycache__/
 # Training artifacts
 results/
 models/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+
+# Optional local FinRL checkout (the project installs it from requirements-finrl.txt)
+/FinRL/
+/src/finrl
