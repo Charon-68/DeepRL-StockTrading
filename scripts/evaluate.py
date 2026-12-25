@@ -1,167 +1,67 @@
-from pathlib import Path
-import sys
-from src.strategies.buy_and_hold import run_buy_and_hold
-from src.strategies.moving_average import run_ma_strategy
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.append(str(PROJECT_ROOT))
-from src.visualization.plots import (
-    save_equity_curve,
-    save_metric_bar,
-    save_drawdown_curve,
-)
+"""Compare the trained agents with the baselines on the 2022-2025 test period."""
+
+import argparse
+
 import pandas as pd
-from stable_baselines3 import DQN, DDPG
+from stable_baselines3 import DDPG, DQN
 
-from src.envs.stock_env import (
-    create_test_env,
-    create_test_env_discrete,
-)
-
+from configs.config import BASE_DIR, MODELS_DIR_DDPG, MODELS_DIR_DQN, PROCESSED_DATA_PATH
+from src.envs.stock_env import create_test_env, create_test_env_discrete
 from src.evaluation.backtest import run_backtest
 from src.evaluation.metrics import compute_metrics
+from src.strategies.buy_and_hold import run_buy_and_hold
+from src.strategies.moving_average import run_ma_strategy
+from src.visualization.plots import save_drawdown_curve, save_equity_curve, save_metric_bar
+
+RESULTS_DIR = BASE_DIR / "results"
+
+MODELS = {
+    "DQN": MODELS_DIR_DQN / "dqn_run_1_final.zip",
+    "DDPG": MODELS_DIR_DDPG / "ddpg_run_1_final.zip",
+}
 
 
-def evaluate_model(model, env, name):
-    print(f"\nEvaluating {name}...")
-
-    portfolio = run_backtest(model, env)
-
-    metrics = compute_metrics(portfolio)
-
-    print(f"{name} Results:")
-    for k, v in metrics.items():
-        if isinstance(v, float):
-            print(f"{k:20}: {v:.4f}")
-        else:
-            print(f"{k:20}: {v}")
-
-    return metrics
-
-
-def main():
-
-    print("=" * 60)
-    print("Loading processed dataset...")
-    print("=" * 60)
-
-    df = pd.read_csv("data/processed/stock_processed.csv")
-
-    results = {}
-    
-    portfolios = {} 
-
-    # ============================================================
-    # DQN
-    # ============================================================
-
-    # ===========================
-# DQN
-# ===========================
-
-    dqn_env = create_test_env_discrete(df)
-
-    dqn = DQN.load("models/dqn/dqn_run_1_final.zip")
-
-    dqn_portfolio = run_backtest(dqn, dqn_env)
-
-    portfolios["DQN"] = dqn_portfolio
-
-    results["DQN"] = compute_metrics(dqn_portfolio)
-
-    print(results["DQN"])
-
-    # ============================================================
-    # DDPG
-    # ============================================================
-
-    # ===========================
-# DDPG
-# ===========================
-
-    ddpg_env = create_test_env(df)
-
-    ddpg = DDPG.load("models/ddpg/ddpg_run_1_final.zip")
-
-    ddpg_portfolio = run_backtest(ddpg, ddpg_env)
-
-    portfolios["DDPG"] = ddpg_portfolio
-
-    results["DDPG"] = compute_metrics(ddpg_portfolio)
-
-    print(results["DDPG"])
-
-        # ===========================
-    # Buy & Hold
-    # ===========================
-
-    buy_env = create_test_env(df)
-
-    buy_portfolio = run_buy_and_hold(buy_env)
-
-    results["Buy & Hold"] = compute_metrics(
-        buy_portfolio
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--raw-obs", action="store_true",
+        help="for models trained on FinRL's raw state, before observations were normalised",
     )
-    portfolios["Buy & Hold"] = buy_portfolio
+    normalize_obs = not parser.parse_args(argv).raw_obs
 
-    # ===========================
-    # Moving Average
-    # ===========================
+    df = pd.read_csv(PROCESSED_DATA_PATH)
+    portfolios = {}
 
-    ma_env = create_test_env(df)
+    for name, algorithm, make_env in [
+        ("DQN", DQN, create_test_env_discrete),
+        ("DDPG", DDPG, create_test_env),
+    ]:
+        if not MODELS[name].exists():
+            print(f"Skipping {name}: no model at {MODELS[name]}")
+            print(f"  Train it with: python -m scripts.train_{name.lower()}")
+            continue
+        env = make_env(df, normalize_obs=normalize_obs)
+        portfolios[name] = run_backtest(algorithm.load(MODELS[name]), env)
 
-    ma_portfolio = run_ma_strategy(
-        ma_env,
-        df,
-    )
+    env = create_test_env(df)
+    portfolios["Buy & Hold"] = run_buy_and_hold(env)
+    portfolios["Moving Average"] = run_ma_strategy(create_test_env(df), df)
+    dates = pd.to_datetime(env.unwrapped.date_memory)
 
-    results["MA Strategy"] = compute_metrics(
-        ma_portfolio
-    )
-    portfolios["MA Strategy"] = ma_portfolio
-    # ============================================================
-    # Comparison table
-    # ============================================================
-
+    results = {name: compute_metrics(values) for name, values in portfolios.items()}
     table = pd.DataFrame(results).T
+    print(f"\nTest period {dates[0]:%Y-%m-%d} to {dates[-1]:%Y-%m-%d}\n")
+    print(table.round(3).to_string())
 
-    print("\n")
-    print("=" * 70)
-    print("FINAL COMPARISON")
-    print("=" * 70)
-    print(table)
+    figures = RESULTS_DIR / "figures"
+    figures.mkdir(parents=True, exist_ok=True)
+    table.to_csv(RESULTS_DIR / "evaluation_metrics.csv")
+    save_equity_curve(portfolios, dates, figures / "equity_curve.png")
+    save_drawdown_curve(portfolios, dates, figures / "drawdown.png")
+    save_metric_bar(results, "Sharpe", figures / "sharpe_bar.png")
+    save_metric_bar(results, "Total Return", figures / "return_bar.png")
+    print(f"\nSaved metrics and figures to {RESULTS_DIR}")
 
-    Path("results").mkdir(exist_ok=True)
-
-    table.to_csv(
-        "results/evaluation_metrics.csv"
-    )
-    
-    print("\nSaved metrics to results/evaluation_metrics.csv")
-    save_equity_curve(portfolios)
-
-    save_metric_bar(
-        results,
-        metric="Sharpe",
-        filename="results/figures/sharpe_bar.png",
-    )
-
-    save_metric_bar(
-        results,
-        metric="Total Return",
-        filename="results/figures/return_bar.png",
-    )
-
-    best_name = max(
-        results,
-        key=lambda x: results[x]["Sharpe"],
-    )
-
-    save_drawdown_curve(
-        portfolios[best_name],
-        filename="results/figures/drawdown.png",
-    )
-
-    print("\nFigures saved to results/figures/")
 
 if __name__ == "__main__":
     main()
