@@ -6,7 +6,7 @@ script trains each agent once per seed on 2014-2021, plays the 2022-2025 test pe
 once, and reports the mean and spread.
 
     python -m scripts.benchmark                          # 5 seeds, 100k steps each
-    python -m scripts.benchmark --seeds 0 --timesteps 2000   # quick check, under a minute
+    python -m scripts.benchmark --seeds 0 --timesteps 2000 --out results/quick   # try it
     python -m scripts.benchmark --timesteps 0            # untrained networks, as a control
 """
 
