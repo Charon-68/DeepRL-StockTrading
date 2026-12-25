@@ -1,5 +1,4 @@
 import gymnasium as gym
-import numpy as np
 import pandas as pd
 
 from finrl.meta.env_stock_trading.env_stocktrading import StockTradingEnv
@@ -20,6 +19,8 @@ from configs.config import (
     MU_TRANSACTION,
 )
 
+from src.envs.discrete_wrapper import DiscreteActionWrapper
+from src.envs.normalize_wrapper import NormalizeObservationWrapper
 from src.reward.reward_function import compute_reward
 
 
@@ -29,48 +30,47 @@ from src.reward.reward_function import compute_reward
 
 class RiskAwareRewardWrapper(gym.Wrapper):
     """
-    Sits on top of FinRL's StockTradingEnv and replaces
-    its default reward with the custom risk-aware reward:
+    Sits on top of FinRL's StockTradingEnv and replaces its reward (profit only) with
 
-        R = ΔPortfolio - λ*Volatility - μ*TransactionCost
+        scaling * (profit - lambda * volatility - mu * transaction cost)
 
-    How it works:
-    - Calls the original env.step() as normal
-    - Throws away FinRL's reward
-    - Reads asset_memory and cost from the inner env
-    - Computes and returns our reward instead
+    See src/reward/reward_function.py for the formula.
     """
 
     def __init__(self, env: gym.Env):
         super().__init__(env)
         self._prev_cost: float = 0.0
-        self.stock_dim = env.stock_dim
+        self.stock_dim = env.unwrapped.stock_dim
+
     def reset(self, **kwargs):
         obs, info = self.env.reset(**kwargs)
-        self._prev_cost = 0.0          # cost resets to 0 on episode start
+        self._prev_cost = 0.0  # cost resets to 0 on episode start
         return obs, info
 
     def step(self, action):
+        inner = self.env.unwrapped
+        days_before = len(inner.asset_memory)
         obs, _, terminated, truncated, info = self.env.step(action)
 
-        # FinRL tracks cumulative cost, so subtract previous to get step cost
-        step_cost = self.env.cost - self._prev_cost
-        self._prev_cost = self.env.cost
+        # FinRL ends an episode with an extra step that trades nothing and stays on the
+        # last day. Rewarding it would pay that day's profit twice.
+        if len(inner.asset_memory) == days_before:
+            return obs, 0.0, terminated, truncated, info
 
-        # asset_memory has at least 2 entries after first step
-        if len(self.env.asset_memory) >= 2:
-            reward = compute_reward(
-                begin_total_asset=self.env.asset_memory[-2],
-                end_total_asset=self.env.asset_memory[-1],
-                asset_memory=self.env.asset_memory,
-                step_transaction_cost=step_cost,
-                lambda_volatility=LAMBDA_VOLATILITY,
-                mu_transaction=MU_TRANSACTION,
-                window=VOLATILITY_WINDOW,
-            )
-        else:
-            reward = 0.0
+        # FinRL tracks cumulative cost, so subtract the previous total to get this step's cost.
+        step_cost = inner.cost - self._prev_cost
+        self._prev_cost = inner.cost
 
+        reward = compute_reward(
+            begin_total_asset=inner.asset_memory[-2],
+            end_total_asset=inner.asset_memory[-1],
+            asset_memory=inner.asset_memory,
+            step_transaction_cost=step_cost,
+            lambda_volatility=LAMBDA_VOLATILITY,
+            mu_transaction=MU_TRANSACTION,
+            window=VOLATILITY_WINDOW,
+            reward_scaling=REWARD_SCALING,
+        )
         return obs, reward, terminated, truncated, info
 
 
@@ -115,9 +115,26 @@ def _build_env(df: pd.DataFrame) -> gym.Env:
         turbulence_threshold=None,
         risk_indicator_col="turbulence",
         make_plots=False,
-        print_verbosity=1,
+        print_verbosity=10**9,  # FinRL prints a summary per episode; ours is in evaluation
     )
 
+    return env
+
+
+def _create_split_env(
+    df: pd.DataFrame, start: str, end: str, label: str, discrete: bool, normalize_obs: bool
+) -> gym.Env:
+    """FinRL env for one date range, with the project's wrappers on top."""
+    split_df = _split_dataframe(df, start, end)
+    env = RiskAwareRewardWrapper(_build_env(split_df))
+    if normalize_obs:
+        env = NormalizeObservationWrapper(env, TECHNICAL_INDICATORS)
+    if discrete:
+        env = DiscreteActionWrapper(env)
+    print(
+        f"  {label} env: {split_df['date'].min()} → {split_df['date'].max()}"
+        f" ({split_df.index.max() + 1} trading days)"
+    )
     return env
 
 
@@ -126,51 +143,27 @@ def _build_env(df: pd.DataFrame) -> gym.Env:
 # =============================================================================
 
 def create_stock_env(df: pd.DataFrame) -> gym.Env:
-    """
-    Original factory kept intact so test_environment.py still works.
-    Uses the full df as-is, no reward wrapper.
-    """
+    """FinRL's own environment over the full df, with no wrappers (scripts/test_environment.py)."""
     return _build_env(df)
 
 
-def create_train_env(df: pd.DataFrame) -> gym.Env:
-    """2014–2021 training environment with risk-aware reward."""
-    train_df = _split_dataframe(df, TRAIN_START_DATE, TRAIN_END_DATE)
-    env = _build_env(train_df)
-    env = RiskAwareRewardWrapper(env)
-    print(f"  Train env: {train_df['date'].min()} → {train_df['date'].max()}")
-    print(f"  Trading days : {train_df.index.max() + 1}")
-    return env
+def create_train_env(df: pd.DataFrame, normalize_obs: bool = True) -> gym.Env:
+    """2014–2021 training environment, continuous actions."""
+    return _create_split_env(
+        df, TRAIN_START_DATE, TRAIN_END_DATE, "Train", False, normalize_obs
+    )
 
 
-def create_test_env(df: pd.DataFrame) -> gym.Env:
-    """2022–2025 test environment with risk-aware reward."""
-    test_df = _split_dataframe(df, TEST_START_DATE, TEST_END_DATE)
-    env = _build_env(test_df)
-    env = RiskAwareRewardWrapper(env)
-    print(f"  Test env : {test_df['date'].min()} → {test_df['date'].max()}")
-    print(f"  Trading days : {test_df.index.max() + 1}")
-    return env
+def create_test_env(df: pd.DataFrame, normalize_obs: bool = True) -> gym.Env:
+    """2022–2025 test environment, continuous actions."""
+    return _create_split_env(df, TEST_START_DATE, TEST_END_DATE, "Test", False, normalize_obs)
 
-def create_train_env_discrete(df: pd.DataFrame) -> gym.Env:
-    """2014–2021 training environment with discrete actions for DQN."""
-    from src.envs.discrete_wrapper import DiscreteActionWrapper
-    train_df = _split_dataframe(df, TRAIN_START_DATE, TRAIN_END_DATE)
-    env = _build_env(train_df)
-    env = RiskAwareRewardWrapper(env)
-    env = DiscreteActionWrapper(env)
-    print(f"  Train env (discrete): {train_df['date'].min()} → {train_df['date'].max()}")
-    return env
-def create_test_env_discrete(df: pd.DataFrame) -> gym.Env:
-    """2022–2025 test environment with discrete actions for DQN."""
-    from src.envs.discrete_wrapper import DiscreteActionWrapper
 
-    test_df = _split_dataframe(df, TEST_START_DATE, TEST_END_DATE)
+def create_train_env_discrete(df: pd.DataFrame, normalize_obs: bool = True) -> gym.Env:
+    """2014–2021 training environment, discrete actions for DQN."""
+    return _create_split_env(df, TRAIN_START_DATE, TRAIN_END_DATE, "Train", True, normalize_obs)
 
-    env = _build_env(test_df)
-    env = RiskAwareRewardWrapper(env)
-    env = DiscreteActionWrapper(env)
 
-    print(f"  Test env (discrete): {test_df['date'].min()} → {test_df['date'].max()}")
-
-    return env
+def create_test_env_discrete(df: pd.DataFrame, normalize_obs: bool = True) -> gym.Env:
+    """2022–2025 test environment, discrete actions for DQN."""
+    return _create_split_env(df, TEST_START_DATE, TEST_END_DATE, "Test", True, normalize_obs)
