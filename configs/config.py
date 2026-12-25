@@ -121,6 +121,7 @@ DDPG_LEARNING_STARTS = 1_000
 DDPG_BATCH_SIZE      = 256
 DDPG_TAU             = 0.005
 DDPG_GAMMA           = 0.99
+DDPG_ACTION_NOISE_SIGMA = 0.1   # exploration noise, as a share of the action range
 DDPG_TOTAL_TIMESTEPS = 500_000
 
 # =============================================================================

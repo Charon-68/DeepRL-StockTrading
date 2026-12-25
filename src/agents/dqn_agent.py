@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import gymnasium as gym
 from stable_baselines3 import DQN
 from stable_baselines3.common.callbacks import CheckpointCallback
@@ -22,7 +20,7 @@ from configs.config import (
 
 class DQNAgent:
 
-    def __init__(self, env: gym.Env, run_name: str = "dqn_run_1"):
+    def __init__(self, env: gym.Env, run_name: str = "dqn_run_1", seed: int | None = None):
         self.run_name = run_name
         self.env = Monitor(env)
 
@@ -40,12 +38,13 @@ class DQNAgent:
             target_update_interval=DQN_TARGET_UPDATE_INTERVAL,
             exploration_fraction=DQN_EXPLORATION_FRACTION,
             exploration_final_eps=DQN_EXPLORATION_FINAL_EPS,
+            seed=seed,
             verbose=1,
             tensorboard_log=str(LOGS_DIR),
             device=DEVICE,
         )
 
-        print(f"\nDQN Agent ready")
+        print("\nDQN Agent ready")
         print(f"  Run name           : {run_name}")
         print(f"  Device             : {DEVICE}")
         print(f"  Learning rate      : {DQN_LEARNING_RATE}")

@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import gymnasium as gym
 from stable_baselines3 import SAC
 from stable_baselines3.common.callbacks import CheckpointCallback
@@ -21,7 +19,7 @@ from configs.config import (
 
 class SACAgent:
 
-    def __init__(self, env: gym.Env, run_name: str = "sac_run_1"):
+    def __init__(self, env: gym.Env, run_name: str = "sac_run_1", seed: int | None = None):
         self.run_name = run_name
         self.env = Monitor(env)
 
@@ -38,12 +36,13 @@ class SACAgent:
             tau=SAC_TAU,
             gamma=SAC_GAMMA,
             ent_coef=SAC_ENT_COEF,
+            seed=seed,
             verbose=1,
             tensorboard_log=str(LOGS_DIR),
             device=DEVICE,
         )
 
-        print(f"\nSAC Agent ready")
+        print("\nSAC Agent ready")
         print(f"  Run name        : {run_name}")
         print(f"  Device          : {DEVICE}")
         print(f"  Learning rate   : {SAC_LEARNING_RATE}")

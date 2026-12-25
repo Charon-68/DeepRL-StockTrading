@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import gymnasium as gym
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import CheckpointCallback
@@ -27,7 +25,7 @@ class PPOAgent:
     and episode length automatically during training.
     """
 
-    def __init__(self, env: gym.Env, run_name: str = "ppo_run_1"):
+    def __init__(self, env: gym.Env, run_name: str = "ppo_run_1", seed: int | None = None):
         self.run_name = run_name
 
         # Monitor records ep_rew_mean and ep_len_mean for tensorboard
@@ -47,11 +45,12 @@ class PPOAgent:
             gae_lambda=PPO_GAE_LAMBDA,
             clip_range=PPO_CLIP_RANGE,
             ent_coef=PPO_ENT_COEF,
+            seed=seed,
             verbose=1,
             tensorboard_log=str(LOGS_DIR),
         )
 
-        print(f"\nPPO Agent ready")
+        print("\nPPO Agent ready")
         print(f"  Run name      : {run_name}")
         print(f"  Learning rate : {PPO_LEARNING_RATE}")
         print(f"  Batch size    : {PPO_BATCH_SIZE}")

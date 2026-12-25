@@ -1,9 +1,9 @@
-from pathlib import Path
-
 import gymnasium as gym
+import numpy as np
 from stable_baselines3 import DDPG
 from stable_baselines3.common.callbacks import CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.noise import NormalActionNoise
 
 from configs.config import (
     DDPG_LEARNING_RATE,
@@ -12,6 +12,7 @@ from configs.config import (
     DDPG_BATCH_SIZE,
     DDPG_TAU,
     DDPG_GAMMA,
+    DDPG_ACTION_NOISE_SIGMA,
     MODELS_DIR_DDPG,
     LOGS_DIR,
     DEVICE,
@@ -20,12 +21,19 @@ from configs.config import (
 
 class DDPGAgent:
 
-    def __init__(self, env: gym.Env, run_name: str = "ddpg_run_1"):
+    def __init__(self, env: gym.Env, run_name: str = "ddpg_run_1", seed: int | None = None):
         self.run_name = run_name
         self.env = Monitor(env)
 
         MODELS_DIR_DDPG.mkdir(parents=True, exist_ok=True)
         LOGS_DIR.mkdir(parents=True, exist_ok=True)
+
+        # DDPG's policy is deterministic: without noise it never explores.
+        n_actions = env.action_space.shape[0]
+        action_noise = NormalActionNoise(
+            mean=np.zeros(n_actions),
+            sigma=np.full(n_actions, DDPG_ACTION_NOISE_SIGMA),
+        )
 
         self.model = DDPG(
             policy="MlpPolicy",
@@ -36,12 +44,14 @@ class DDPGAgent:
             batch_size=DDPG_BATCH_SIZE,
             tau=DDPG_TAU,
             gamma=DDPG_GAMMA,
+            action_noise=action_noise,
+            seed=seed,
             verbose=1,
             tensorboard_log=str(LOGS_DIR),
             device=DEVICE,
         )
 
-        print(f"\nDDPG Agent ready")
+        print("\nDDPG Agent ready")
         print(f"  Run name        : {run_name}")
         print(f"  Device          : {DEVICE}")
         print(f"  Learning rate   : {DDPG_LEARNING_RATE}")
