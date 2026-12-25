@@ -16,6 +16,25 @@ from configs.config import (
 )
 
 
+def build_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Add technical indicators to raw OHLCV rows. Returns rows sorted by date and ticker."""
+    engineer = FeatureEngineer(
+        use_technical_indicator=True,
+        tech_indicator_list=TECHNICAL_INDICATORS,
+        use_vix=False,
+        use_turbulence=False,
+        user_defined_feature=False,
+    )
+    processed = engineer.add_technical_indicator(engineer.clean_data(df))
+
+    # Bollinger bands need two days, so each stock's first day is empty. FinRL's
+    # preprocess_data() fills such gaps from the next row, which belongs to a different
+    # stock. Fill from the same stock instead.
+    processed[TECHNICAL_INDICATORS] = processed.groupby("tic")[TECHNICAL_INDICATORS].bfill()
+
+    return processed.sort_values(["date", "tic"]).reset_index(drop=True)
+
+
 def main():
 
     print("=" * 80)
@@ -37,21 +56,7 @@ def main():
     print("Generating Technical Indicators")
     print("=" * 80)
 
-    fe = FeatureEngineer(
-        use_technical_indicator=True,
-        tech_indicator_list=TECHNICAL_INDICATORS,
-        use_vix=False,
-        use_turbulence=False,
-        user_defined_feature=False,
-    )
-
-    processed_df = fe.preprocess_data(df)
-
-    processed_df = (
-        processed_df
-        .sort_values(["date", "tic"])
-        .reset_index(drop=True)
-    )
+    processed_df = build_features(df)
 
     PROCESSED_DATA_PATH.parent.mkdir(
         parents=True,
