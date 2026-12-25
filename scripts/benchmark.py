@@ -103,10 +103,10 @@ def run_baselines(df: pd.DataFrame) -> list[dict]:
 
 
 def summarise(runs: list[dict]) -> pd.DataFrame:
-    """Mean and standard deviation of every metric per strategy."""
+    """Mean and standard deviation of every metric per strategy. One run has no deviation."""
     rows = pd.DataFrame([{"Strategy": run["strategy"], **run["metrics"]} for run in runs])
     grouped = rows.groupby("Strategy", sort=False)
-    table = grouped.agg(["mean", "std"]).fillna(0.0)
+    table = grouped.agg(["mean", "std"])
     table.insert(0, ("Runs", ""), grouped.size())
     return table
 
@@ -153,9 +153,10 @@ def main():
             )
 
     table = summarise(runs)
-    table.to_csv(args.out / "summary.csv")
+    state = "raw" if args.raw_obs else "norm"
+    table.to_csv(args.out / f"summary-{state}-{args.timesteps}.csv")
     shown = table[["Total Return", "CAGR", "Sharpe", "Max Drawdown", "Calmar"]]
-    print("\nTest period 2022-2025\n" + shown.round(3).to_string())
+    print("\nTest period 2022-2025\n" + shown.round(3).to_string(na_rep=""))
     print(f"\nSaved to {args.out}")
 
 

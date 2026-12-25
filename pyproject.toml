@@ -9,8 +9,8 @@ description = "Deep reinforcement learning stock trading project"
 readme = "README.md"
 requires-python = ">=3.11"
 
-[tool.setuptools]
-packages = ["configs", "scripts", "src"]
+[tool.setuptools.packages.find]
+include = ["configs*", "scripts*", "src*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

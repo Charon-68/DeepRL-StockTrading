@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from configs.config import INITIAL_CASH, REWARD_SCALING
+from configs.config import INITIAL_CASH, LAMBDA_VOLATILITY, MU_TRANSACTION, REWARD_SCALING
 from src.envs.stock_env import create_test_env, create_test_env_discrete, create_train_env
 
 STOCKS = 10
@@ -30,6 +30,53 @@ def test_step_reward_is_scaled(short_test_period):
     _, reward, *_ = env.step(np.zeros(STOCKS, dtype=np.float32))
     assets = env.unwrapped.asset_memory
     assert reward == pytest.approx((assets[-1] - assets[-2]) * REWARD_SCALING, rel=1e-6)
+
+
+def test_buying_and_selling_by_hand(short_test_period):
+    """100 shares of one stock, bought on day 0 and sold on day 1, with 0.1% cost each time."""
+    env = create_test_env(short_test_period)
+    env.reset()
+    stock = 2
+    day0, day1 = (env.unwrapped.df.loc[day, "close"].to_numpy()[stock] for day in (0, 1))
+    buy = np.zeros(STOCKS, dtype=np.float32)
+    buy[stock] = 1.0
+
+    obs, reward, *_ = env.step(buy)
+    cost = 0.001 * 100 * day0
+    profit = 100 * (day1 - day0) - cost
+    value = INITIAL_CASH + profit
+    assert env.unwrapped.asset_memory[-1] == pytest.approx(value)
+    assert reward == pytest.approx((profit - MU_TRANSACTION * cost) * REWARD_SCALING)
+    assert obs[0] == pytest.approx((INITIAL_CASH - 100 * day0 - cost) / value)  # cash
+    assert obs[1 + stock] == pytest.approx(10 * (day1 / day0 - 1), rel=1e-4)  # price change
+    assert obs[1 + STOCKS + stock] == pytest.approx(100 * day1 / value)  # holding
+
+    obs, reward, *_ = env.step(-buy)
+    cost = 0.001 * 100 * day1
+    assert env.unwrapped.asset_memory[-1] == pytest.approx(value - cost)
+    assert reward == pytest.approx(-(1 + MU_TRANSACTION) * cost * REWARD_SCALING)
+    assert not obs[1 + STOCKS : 1 + 2 * STOCKS].any()
+
+
+def test_a_shaky_portfolio_is_penalised(short_test_period):
+    env = create_test_env(short_test_period)
+    env.reset()
+    env.step(np.ones(STOCKS, dtype=np.float32))
+    for _ in range(25):
+        _, reward, *_ = env.step(np.zeros(STOCKS, dtype=np.float32))
+    assets = np.array(env.unwrapped.asset_memory[-21:])
+    risk = np.std(np.diff(assets) / assets[:-1]) * assets[-2]
+    profit = assets[-1] - assets[-2]
+    assert risk > 0
+    assert reward == pytest.approx((profit - LAMBDA_VOLATILITY * risk) * REWARD_SCALING)
+
+
+def test_a_new_episode_forgets_the_last_price(short_test_period):
+    env = create_test_env(short_test_period)
+    first, _ = env.reset()
+    for _ in range(5):
+        env.step(np.ones(STOCKS, dtype=np.float32))
+    assert np.array_equal(env.reset()[0], first)
 
 
 def test_last_day_is_rewarded_once(short_test_period):

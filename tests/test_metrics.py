@@ -11,6 +11,13 @@ def test_one_year_of_returns_annualises_to_itself():
     assert metrics["CAGR"] == pytest.approx(0.10)
 
 
+def test_sharpe_and_win_rate_by_hand():
+    returns = np.array([0.01, 0.05, -0.01, 0.03])  # mean 0.02, standard deviation 0.0224
+    metrics = compute_metrics(100 * np.cumprod(np.r_[1, 1 + returns]))
+    assert metrics["Sharpe"] == pytest.approx(0.02 / 0.0005**0.5 * 252**0.5)
+    assert metrics["Win Rate"] == pytest.approx(0.75)
+
+
 def test_max_drawdown_is_measured_from_the_running_peak():
     assert compute_metrics([100, 120, 90, 130])["Max Drawdown"] == pytest.approx(0.25)
 

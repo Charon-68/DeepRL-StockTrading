@@ -1,5 +1,7 @@
 import numpy as np
 
+# The usual convention. The Indian test years have 245 to 248 trading days, so yearly
+# figures come out about 1 to 2% too high, for every strategy alike.
 TRADING_DAYS = 252
 
 

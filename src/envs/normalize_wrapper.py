@@ -14,7 +14,8 @@ class NormalizeObservationWrapper(gym.ObservationWrapper):
     """
     Rewrites FinRL's raw state as ratios, keeping its length and order.
 
-    FinRL's state mixes cash (1,000,000), prices (100 to 4,000) and oscillators (0 to 100).
+    FinRL's state mixes cash (1,000,000), prices (100 to 4,300) and oscillators (RSI and DX
+    run from 0 to 100, CCI from about -600 to 550).
     Fed directly to a small network, cash drowns everything else and DDPG's tanh output
     saturates to one constant action.
 

@@ -27,6 +27,15 @@ def test_missing_models_are_skipped_with_the_command_to_run(sandbox, capsys):
     assert list(table.index) == ["Buy & Hold", "Moving Average"]
 
 
+def test_model_trained_on_the_raw_state_needs_the_matching_option(sandbox, short_test_period):
+    DQNAgent(create_train_env_discrete(short_test_period, normalize_obs=False), seed=0).save()
+    with pytest.raises(ValueError, match="--raw-obs"):
+        evaluate.main([])
+    evaluate.main(["--raw-obs"])
+    table = pd.read_csv(sandbox / "results" / "evaluation_metrics.csv", index_col=0)
+    assert "DQN" in table.index
+
+
 def test_trained_model_is_evaluated_and_plotted(sandbox, short_test_period):
     DQNAgent(create_train_env_discrete(short_test_period), seed=0).save()
     evaluate.main([])

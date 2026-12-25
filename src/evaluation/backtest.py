@@ -21,4 +21,10 @@ def run_episode(env: gym.Env, choose_action: Callable) -> np.ndarray:
 
 def run_backtest(model, env: gym.Env) -> np.ndarray:
     """Portfolio value per trading day for a trained Stable-Baselines3 model."""
+    # Raw and normalised states have the same length, so a mix-up would run and score nonsense.
+    if getattr(model, "observation_space", env.observation_space) != env.observation_space:
+        raise ValueError(
+            "This model was trained on other observations than this environment gives. "
+            "Models trained on FinRL's raw state need --raw-obs, all others must not have it."
+        )
     return run_episode(env, lambda obs: model.predict(obs, deterministic=True)[0])
