@@ -1,6 +1,6 @@
 # Install with:  pip install --no-deps -r requirements-finrl.txt
 #
-# FinRL also asks for Ray, ElegantRL, Selenium and several broker and data clients, which
-# this project does not use. --no-deps skips them; everything this project needs is
+# FinRL also asks for Ray, ElegantRL, ccxt, jqdatasdk and pyfolio, which this project does
+# not use. --no-deps skips them; everything this project needs is
 # already in requirements.txt.
 finrl @ git+https://github.com/AI4Finance-Foundation/FinRL.git@220f9e490996a6e5c84cfad914ff14f2e0c42d22

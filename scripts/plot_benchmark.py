@@ -44,7 +44,9 @@ def load_runs(folder: Path) -> list[dict]:
     for path in sorted(folder.rglob("*.json")):
         data = json.loads(path.read_text())
         for run in data if isinstance(data, list) else [data]:
-            runs.setdefault((run["strategy"], run.get("seed"), run.get("timesteps")), run)
+            key = run["strategy"], run.get("seed"), run.get("timesteps")
+            if runs.setdefault(key, run)["portfolio"] != run["portfolio"]:
+                raise SystemExit(f"{path} has another result for {key[0]} seed {key[1]}.")
 
     for name in sorted({strategy for strategy, _, _ in runs}):
         steps = sorted({s for strategy, _, s in runs if strategy == name and s is not None})

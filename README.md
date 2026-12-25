@@ -9,7 +9,7 @@
 
 ## What happened
 
-Every agent starts with ₹1,000,000, trains on 2014–2021 and is played once on 2022–2025. Each filled dot is one trained agent, and each hollow dot is a network that was never trained. Every dot has its own random seed. The vertical bars are averages.
+Every agent starts with ₹1,000,000, trains on 2014–2021 and is played once on 2022–2025. Each filled dot is one trained agent, and each hollow dot is a network that was never trained. Within a row, every dot has a different random seed. The vertical bars are averages.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/returns-by-seed-dark.svg">
@@ -25,9 +25,9 @@ Every agent starts with ₹1,000,000, trains on 2014–2021 and is played once o
 | Buy and hold | 1 | +58.7% | **0.94** | **16.1%** | |
 | Moving average | 1 | -17.2% | -0.16 | 32.9% | |
 
-- **Training made no clear difference.** DDPG went from +40% to +61%, but if training did nothing, a gap this large would still appear about one time in four (permutation test, p = 0.25). DQN ended slightly below its untrained networks (p = 0.68). Five seeds are too few to detect a small effect.
+- **Training made no clear difference.** DDPG went from +40% to +61%, but if training did nothing, a gap this large would still appear about one time in four (permutation test, p = 0.25). DQN ended slightly below its untrained networks (p = 0.68). Five seeds would often miss even a gain of 30 points.
 - **Buy-and-hold was the smoother ride.** Its Sharpe ratio, the return per unit of risk, is higher than the average of either agent. Only 3 of the 10 trained agents did better.
-- **Untrained is a harder opponent than it sounds.** 17 of the 20 untrained DQN networks spent their cash about once and then held on. In a rising market, that is buy-and-hold with random stocks.
+- **Untrained is a harder opponent than it sounds.** 17 of the 20 untrained DQN networks bought one to three stocks and practically never sold. In a rising market, that is buy-and-hold with random stocks.
 - **DDPG trades too much.** It traded on 56% of days and paid 10.6% of its starting money in costs, on average.
 
 The table shows the average over all runs. The Sharpe ratio assumes 252 trading days a year and no interest on cash. Buy-and-hold puts the same amount into each stock. The moving average strategy buys stocks above their 20-day average and sells those below it.
@@ -53,7 +53,7 @@ pip install --no-deps -r requirements-finrl.txt
 python -m scripts.benchmark --seeds 0 --timesteps 2000 --out results/quick
 ```
 
-The last command trains both agents for a moment, to show that everything works. For real runs:
+The last command trains both agents for a few seconds, to show that everything works. Do not trust its returns: with almost no training, this seed happens to end at +112% and +91%. That is why the results above use many seeds. For real runs:
 
 | Command | What it does |
 |---|---|
@@ -63,7 +63,7 @@ The last command trains both agents for a moment, to show that everything works.
 | `python -m scripts.train_dqn` | Trains one DQN for 500,000 steps and saves it |
 | `python -m scripts.train_ddpg` | The same for DDPG |
 | `python -m scripts.evaluate` | Tests the saved agents, and draws equity and drawdown curves |
-| `python -m scripts.download_data` | Downloads fresh prices from Yahoo Finance |
+| `python -m scripts.download_data` | Replaces the prices with fresh ones from Yahoo Finance. Yahoo rescales old prices after dividends, so results shift slightly |
 | `python -m scripts.build_features` | Computes the indicators from those prices |
 
 On an M1 MacBook Air, 100,000 steps took DQN 4 to 13 minutes and DDPG 18 to 29 minutes per seed, with other work running at the same time.
@@ -102,7 +102,7 @@ Here $V$ is the portfolio value, $\sigma$ the standard deviation of the last 20 
 
 ## Design decisions
 
-- **Ratios instead of raw values.** FinRL's state mixes ₹1,000,000 of cash with indicators such as RSI, which runs from 0 to 100. Fed that directly, over 99% of DDPG's outputs were stuck at their limit after 3,000 steps. Now cash and holdings are shares of the portfolio, and indicators are relative to the price. Nothing is fitted to the data, so the test period cannot leak into training.
+- **Ratios instead of raw values.** FinRL's state mixes ₹1,000,000 of cash with indicators such as RSI, which runs from 0 to 100. Fed that directly, DDPG repeated the same one or two actions on every test day after 3,000 training steps. With ratios it acts differently almost every day, although 43% to 76% of its outputs still sit at their limit (three seeds each). Cash and holdings are now shares of the portfolio, prices and price-based indicators are relative, and the others are divided by a constant. Nothing is fitted to the data, so the test period cannot leak into training.
 - **Untrained networks as a control.** In a rising market, most things that buy stocks make money. A trained agent has to beat a random one before its return means anything.
 - **Several seeds, all shown.** Results of deep reinforcement learning vary a lot between seeds ([Agarwal et al., 2021](https://arxiv.org/abs/2108.13264)). Picking the best run would tell a very different story.
 - **Buy-and-hold pays costs too.** It runs in the same environment, with the same fees and the same limit of 100 shares a day.

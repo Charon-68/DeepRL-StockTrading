@@ -40,6 +40,13 @@ def test_a_copied_run_is_counted_once(tmp_path):
     assert len(load_runs(tmp_path)) == 1
 
 
+def test_two_different_results_for_one_seed_are_an_error(tmp_path):
+    _save_runs(tmp_path / "runs", old=_run("DQN", 0.1, seed=0, timesteps=100),
+               new=_run("DQN", 0.2, seed=0, timesteps=100) | {"portfolio": [1, 3]})
+    with pytest.raises(SystemExit, match="DQN seed 0"):
+        load_runs(tmp_path)
+
+
 def test_a_quick_check_is_not_mixed_with_full_runs(tmp_path):
     _save_runs(tmp_path / "runs", quick=_run("DQN", 0.1, seed=0, timesteps=2_000),
                full=_run("DQN", 0.5, seed=0, timesteps=100_000))
