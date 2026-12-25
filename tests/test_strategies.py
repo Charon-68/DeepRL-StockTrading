@@ -40,7 +40,7 @@ def test_moving_average_trades_on_signals_from_the_current_day(short_test_period
 
     first_day = env.unwrapped.df.loc[0]
     expected = []
-    for tic, close in zip(first_day["tic"], first_day["close"]):
+    for tic, close in zip(first_day["tic"], first_day["close"], strict=True):
         history = short_test_period[
             (short_test_period["tic"] == tic) & (short_test_period["date"] <= "2022-01-03")
         ]
@@ -49,7 +49,7 @@ def test_moving_average_trades_on_signals_from_the_current_day(short_test_period
     shares = np.asarray(env.unwrapped.actions_memory[0], dtype=float)
     close = first_day["close"].to_numpy()
     cash_left = INITIAL_CASH - (shares * close * 1.001).sum()
-    for wanted, bought, price in zip(expected, shares, close):
+    for wanted, bought, price in zip(expected, shares, close, strict=True):
         if wanted:  # filled in full, or the cash ran out first
             assert bought == 100 or cash_left < price * 1.001
         else:

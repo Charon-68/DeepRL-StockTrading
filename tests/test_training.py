@@ -1,4 +1,4 @@
-"""Smoke tests: every documented training command exists and every agent can learn, save and load."""
+"""Every documented training command exists, and every agent can learn, save and load."""
 
 import importlib
 
